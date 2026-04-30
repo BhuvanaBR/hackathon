@@ -1,0 +1,14 @@
+{
+  "name": "Remix: Remix: GramSetu",
+  "description": "A trust-based grievance redressal platform for India, featuring voice-first reporting, AI clustering, and verifiable proof-of-action for citizens and authorities.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "Voice recognition",
+    "AI clustering",
+    "Real-time tracking"
+  ]
+}

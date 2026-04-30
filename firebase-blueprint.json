@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Pseudonymous identity and reputation data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "proxyId": { "type": "string", "description": "Public-facing handle (e.g. cit.a2x@gs)" },
+        "role": { "type": "string", "enum": ["citizen", "authority"] },
+        "reputationScore": { "type": "number" },
+        "isVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "proxyId", "createdAt"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["citizen", "authority", "intermediary"] },
+        "phone": { "type": "string" },
+        "language": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Individual grievance report",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "anonymous": { "type": "boolean" },
+        "identityPreference": { "type": "string", "enum": ["anonymous", "pseudonymous", "public"] },
+        "complaintToken": { "type": "string" },
+        "text": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "category": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "district": { "type": "string" },
+            "village": { "type": "string" }
+          }
+        },
+        "status": { "type": "string", "enum": ["submitted", "verified", "processing", "resolved"] },
+        "threadId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "status", "createdAt"]
+    },
+    "IssueThread": {
+      "title": "Issue Thread",
+      "description": "Clustered complaints for a single issue",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "category": { "type": "string" },
+        "location": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "verified", "processing", "resolved", "escalated"] },
+        "urgencyScore": { "type": "number" },
+        "escalationLevel": { "type": "number", "description": "0: Local, 1: District, 2: State" },
+        "slaDeadline": { "type": "string", "format": "date-time" },
+        "isEscalated": { "type": "boolean" },
+        "memberCount": { "type": "number" },
+        "supportCount": { "type": "number" },
+        "confidenceScore": { "type": "number", "description": "0-100 score based on evidence and community validation" },
+        "evidenceCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Action": {
+      "title": "Action",
+      "description": "Evidence-backed action taken by authority",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string" },
+        "officerId": { "type": "string" },
+        "statusUpdate": { "type": "string" },
+        "note": { "type": "string" },
+        "evidenceUrl": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable log of all major actions with hash chaining",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "entityId": { "type": "string" },
+        "payloadHash": { "type": "string" },
+        "prevHash": { "type": "string" },
+        "hash": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "profiles/{uid}": {
+      "schema": "Profile",
+      "description": "Secure identity proxy records"
+    },
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Global user profiles"
+    },
+    "complaints/{complaintId}": {
+      "schema": "Complaint",
+      "description": "Raw complaint submissions"
+    },
+    "threads/{threadId}": {
+      "schema": "IssueThread",
+      "description": "Clustered issue threads"
+    },
+    "actions/{actionId}": {
+      "schema": "Action",
+      "description": "Action records linked to threads"
+    },
+    "logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Immutable audit trail"
+    }
+  }
+}

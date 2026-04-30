@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- SHARED HELPERS ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+
+    function isOfficial() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role in ['authority', 'admin', 'ngo'];
+    }
+
+    // Keep isAuthority for specific authority-only logic if needed, but isOfficial is better for general access
+    function isAuthority() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'authority';
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'proxyId', 'role', 'reputationScore', 'isVerified', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             data.role in ['citizen', 'authority', 'admin', 'ngo'] &&
+             data.proxyId is string && data.proxyId.size() <= 50 &&
+             data.reputationScore is number &&
+             data.isVerified is bool;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll(['userId', 'text', 'status', 'createdAt']) &&
+             (isSignedIn() ? data.userId == request.auth.uid : data.userId == 'ivr-system' || data.userId == 'anonymous') &&
+             data.text is string && data.text.size() <= 2000 &&
+             data.status in ['submitted', 'verified', 'processing', 'resolved'] &&
+             data.createdAt == request.time;
+    }
+
+    function isValidThread(data) {
+      return data.keys().hasAll(['title', 'category', 'location', 'status', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.status in ['active', 'verified', 'processing', 'resolved', 'escalated'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    // --- COLLECTION MATCHES ---
+
+    match /profiles/{uid} {
+      allow get: if isOwner(uid) || isOfficial();
+      allow create: if isOwner(uid) && isValidProfile(incoming()) && incoming().createdAt == request.time;
+      allow update: if (isOwner(uid) && isValidProfile(incoming()) && incoming().createdAt == existing().createdAt && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['proxyId', 'preferences', 'updatedAt', 'role', 'name', 'district', 'organization', 'phoneNumber'])
+      )) || (isOfficial() && isValidProfile(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'reputationScore', 'role', 'updatedAt'])
+      ));
+    }
+
+    match /complaints/{complaintId} {
+      allow create: if isValidComplaint(incoming());
+      allow get: if (isSignedIn() && (isOwner(resource.data.userId) || isOfficial())) || (resource.data.userId == 'ivr-system' || resource.data.userId == 'anonymous');
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isOfficial());
+      allow update: if (isOfficial() && incoming().status != 'resolved') || (
+        isSignedIn() && isOwner(resource.data.userId) && 
+        incoming().diff(existing()).affectedKeys().hasOnly(['isIdentityDisclosed', 'disclosedName', 'disclosedContact', 'threadId'])
+      );
+    }
+
+    match /threads/{threadId} {
+      allow read: if true;
+      allow create: if isValidThread(incoming());
+      allow update: if isOfficial() || (
+        isSignedIn() && 
+        incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'supportCount', 'confidenceScore', 'updatedAt', 'reports'])
+      );
+    }
+
+    match /actions/{actionId} {
+      allow read: if isSignedIn();
+      allow create: if isOfficial() && incoming().timestamp == request.time;
+    }
+
+    match /logs/{logId} {
+      allow read: if isOfficial();
+      allow create: if (isSignedIn() || incoming().action == 'COMPLAINT_SUBMITTED') && incoming().timestamp == request.time;
+    }
+
+    match /receipts/{receiptId} {
+      allow read: if true;
+      allow create: if (isSignedIn() || incoming().data.userId == 'anonymous' || incoming().authorId == 'ivr-system') && incoming().timestamp == request.time;
+    }
+  }
+}
